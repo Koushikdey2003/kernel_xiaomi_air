@@ -190,6 +190,7 @@ int mtk_drm_ioctl_set_chist_config(struct drm_device *dev, void *data,
 	int i = 0;
 	int ret = 0;
 	int index = 0;
+	int ret = 0;
 
 	if (comp == NULL) {
 		DDPPR_ERR("%s, null pointer!\n", __func__);
