@@ -480,6 +480,9 @@ static void get_panel_info(void)
 	}
 }
 
+static void u2_phy_props_set(struct mtk_tphy *tphy,
+		struct mtk_phy_instance *instance);
+
 static ssize_t proc_sib_write(struct file *file,
 	const char __user *ubuf, size_t count, loff_t *ppos)
 {
@@ -1643,6 +1646,7 @@ static void u2_phy_instance_set_mode(struct mtk_tphy *tphy,
 		tmp = readl(u2_banks->com + U3P_U2PHYDTM1);
 		switch (mode) {
 		case PHY_MODE_USB_DEVICE:
+			u2_phy_props_set(tphy, instance);
 			tmp |= P2C_FORCE_IDDIG | P2C_RG_IDDIG;
 			break;
 		case PHY_MODE_USB_HOST:
