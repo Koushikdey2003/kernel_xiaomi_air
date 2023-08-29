@@ -5749,6 +5749,8 @@
 			reg-names = "dvfsrc", "spm";
 			#interconnect-cells = <1>;
 
+			disable-wait-level;
+
 			dvfsrc_vcore: dvfsrc-vcore {
 				regulator-name = "dvfsrc-vcore";
 				regulator-min-microvolt = <575000>;
