@@ -11753,6 +11753,28 @@ static void mtk_drm_crtc_atomic_begin(struct drm_crtc *crtc,
 				mtk_crtc->msync2.msync_disabled);
 
 #ifndef DRM_CMDQ_DISABLE
+	/* BW monitor: Record Key, Clear valid, Set pointer */
+	mtk_crtc->fbt_layer_id = -1;
+	if (mtk_drm_helper_get_opt(priv->helper_opt, MTK_DRM_OPT_OVL_BW_MONITOR) &&
+		(crtc_idx == 0)) {
+		mtk_drm_ovl_bw_monitor_ratio_prework(crtc, atomic_state);
+	}
+#endif
+
+	mtk_crtc_state->cmdq_handle =
+		mtk_crtc_gce_commit_begin(crtc, old_crtc_state, mtk_crtc_state, true);
+	CRTC_MMP_MARK(index, atomic_begin, (unsigned long)mtk_crtc_state->cmdq_handle, 0);
+
+	if (mtk_crtc->dsi_null_pkt_postpone == true) {
+		if (output_comp) {
+			DDPINFO("dsi_null_pkt_postpone\n");
+			mtk_ddp_comp_io_cmd(output_comp, mtk_crtc_state->cmdq_handle,
+					DSI_NULL_PKT_SET, NULL);
+		}
+		mtk_crtc->dsi_null_pkt_postpone = false;
+	}
+
+#ifndef DRM_CMDQ_DISABLE
 	if (mtk_drm_helper_get_opt(priv->helper_opt, MTK_DRM_OPT_SPHRT) &&
 		crtc_idx < MAX_CRTC && priv->usage[crtc_idx] == DISP_OPENING) {
 		DDPINFO("%s %d skip reset ovl due to still opening\n", __func__, crtc_idx);
