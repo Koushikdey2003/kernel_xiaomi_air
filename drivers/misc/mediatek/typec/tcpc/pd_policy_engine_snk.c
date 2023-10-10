@@ -94,8 +94,17 @@ void pe_snk_select_capability_exit(struct pd_port *pd_port)
 {
 	if (pd_check_ctrl_msg_event(pd_port, PD_CTRL_ACCEPT))
 		pd_port->pe_data.selected_cap = RDO_POS(pd_port->last_rdo);
-	else if (pd_check_ctrl_msg_event(pd_port, PD_CTRL_REJECT))
-		pd_port->pe_data.request_rejected = true;
+		pd_port->cap_miss_match = 0;
+	} else if (pd_check_ctrl_msg_event(pd_port, PD_CTRL_REJECT)) {
+#if CONFIG_USB_PD_RENEGOTIATION_COUNTER
+		if (pd_port->cap_miss_match == 0x01) {
+			PE_INFO("reset renegotiation cnt by cap mismatch\n");
+			pd_port->pe_data.renegotiation_count = 0;
+		}
+#endif /* CONFIG_USB_PD_RENEGOTIATION_COUNTER */
+		pd_port->cap_miss_match |= (1 << 1);
+	} else
+		pd_port->cap_miss_match = 0;
 }
 
 void pe_snk_transition_sink_entry(struct pd_port *pd_port)
