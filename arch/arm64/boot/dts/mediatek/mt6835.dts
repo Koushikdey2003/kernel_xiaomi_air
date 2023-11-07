@@ -7998,6 +7998,7 @@ Lcm_thermistor1: thermal-ntc7 {
 		charger = <&sc8989x_chg>;
 		tcpc = "type_c_port0";
 		mediatek,bypss-typec-sink = <0>;
+		mediatek,u2;
 		port {
 			usb_role: endpoint@0 {
 				remote-endpoint = <&mtu3_drd_switch>;
@@ -8013,7 +8014,7 @@ Lcm_thermistor1: thermal-ntc7 {
 
 	typec_mux_switch: typec_mux_switch {
 		compatible = "mediatek,typec_mux_switch";
-		status = "okay";
+		status = "disabled";
 	};
 
 	mrdump_ext_rst: mrdump_ext_rst {
