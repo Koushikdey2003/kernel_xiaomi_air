@@ -781,6 +781,7 @@ struct mtk_ddp_comp {
 	u32 fbdc_bw;
 	u32 hrt_bw;
 	bool in_scaling_path;
+	bool clk_on;
 	struct mutex panel_lock;
 };
 
