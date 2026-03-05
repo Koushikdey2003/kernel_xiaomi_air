@@ -120,13 +120,33 @@ static void handle_pd_rdy_attach(struct mtk_ctd_info *mci, int idx,
 	bool usb_comm = false;
 	struct tcpm_remote_power_cap cap;
 
-	switch (noti->pd_state.connected) {
-	case PD_CONNECT_PE_READY_SNK:
-	case PD_CONNECT_PE_READY_SNK_PD30:
-	case PD_CONNECT_PE_READY_SNK_APDO:
-		break;
-	default:
-		return;
+	if (noti->pd_state.connected == PD_CONNECT_PE_READY_SNK ||
+	    noti->pd_state.connected == PD_CONNECT_PE_READY_SNK_PD30 ||
+	    noti->pd_state.connected == PD_CONNECT_PE_READY_SNK_APDO) {
+		mutex_lock(&mci->attach_lock);
+		pd_rdy = mci->pd_rdy;
+		if (pd_rdy) {
+			dev_info(mci->dev,
+				 "%s: pd_rdy is already done\n", __func__);
+			mutex_unlock(&mci->attach_lock);
+			return;
+		}
+		mci->pd_rdy = true;
+		mutex_unlock(&mci->attach_lock);
+
+		usb_comm = tcpm_inquire_usb_comm(mci->tcpc_dev);
+		tcpm_get_remote_power_cap(mci->tcpc_dev, &cap);
+		watt = cap.max_mv[0] * cap.ma[0];
+		dev_info(mci->dev, "%s: mv:%d, ma:%d, watt: %d\n",
+			 __func__, cap.max_mv[0], cap.ma[0], watt);
+
+		if (usb_comm)
+			attach = ATTACH_TYPE_PD_SDP;
+		else
+			attach = watt >= FAST_CHG_WATT ? ATTACH_TYPE_PD_DCP :
+				 ATTACH_TYPE_PD_NONSTD;
+		pr_notice("%s: pd_attach:%d\n", __func__, attach);
+		handle_typec_pd_attach(mci, attach);
 	}
 
 	usb_comm = tcpm_inquire_usb_comm(mci->tcpc[idx]);
