@@ -13,6 +13,10 @@
 #include "mtk_low_battery_throttling.h"
 #include "mtk_bp_thl.h"
 #include "mtk_cpu_power_throttling.h"
+
+#define CREATE_TRACE_POINTS
+#include "mtk_low_battery_throttling_trace.h"
+
 #define CPU_LIMIT_FREQ 900000
 #define CLUSTER_NUM 3
 struct cpu_pt_priv {
@@ -40,31 +44,36 @@ static struct cpu_pt_priv cpu_pt_info[POWER_THROTTLING_TYPE_MAX] = {
 };
 static LIST_HEAD(pt_policy_list);
 #if IS_ENABLED(CONFIG_MTK_LOW_BATTERY_POWER_THROTTLING)
-static void cpu_pt_low_battery_cb(enum LOW_BATTERY_LEVEL_TAG level)
+static void cpu_pt_low_battery_cb(enum LOW_BATTERY_LEVEL_TAG level, void *data)
 {
 	struct cpu_pt_policy *pt_policy;
+	int cpu;
 	s32 freq_limit;
 
 	if (level > cpu_pt_info[LBAT_POWER_THROTTLING].max_lv)
 		return;
 	list_for_each_entry(pt_policy, &pt_policy_list, cpu_pt_list) {
 		if (pt_policy->pt_type == LBAT_POWER_THROTTLING) {
-			if (level != LOW_BATTERY_LEVEL_0 && level != LOW_BATTERY_LEVEL_1)
+			if (level != LOW_BATTERY_LEVEL_0)
 				freq_limit = pt_policy->cpu_limit[level-1];
 			else
 				freq_limit = FREQ_QOS_MAX_DEFAULT_VALUE;
 			freq_qos_update_request(&pt_policy->qos_req, freq_limit);
+			cpu = pt_policy->cpu;
+			trace_low_battery_throttling_cpu_freq(cpu, freq_limit);
 		}
 	}
 }
 #endif
 #if IS_ENABLED(CONFIG_MTK_BATTERY_OC_POWER_THROTTLING)
-static void cpu_pt_over_current_cb(enum BATTERY_OC_LEVEL_TAG level)
+static void cpu_pt_over_current_cb(enum BATTERY_OC_LEVEL_TAG level, void *data)
 {
 	struct cpu_pt_policy *pt_policy;
 	s32 freq_limit;
+
 	if (level > cpu_pt_info[OC_POWER_THROTTLING].max_lv)
 		return;
+
 	list_for_each_entry(pt_policy, &pt_policy_list, cpu_pt_list) {
 		if (pt_policy->pt_type == OC_POWER_THROTTLING) {
 			if (level != BATTERY_OC_LEVEL_0)
@@ -135,6 +144,7 @@ static int parse_cpu_limit_table(struct device *dev)
 	struct device_node *np = dev->of_node;
 	int i, j, num, ret;
 	struct cpu_pt_priv *pt_info_p;
+
 	char buf[32];
 
 	for (i = 0; i < POWER_THROTTLING_TYPE_MAX; i++) {
@@ -163,6 +173,7 @@ static int parse_cpu_limit_table(struct device *dev)
 				pr_notice("%s: get lbat cpu limit fail %d\n", __func__, ret);
 		}
 	}
+
 	return 0;
 }
 static int mtk_cpu_power_throttling_probe(struct platform_device *pdev)
@@ -174,7 +185,6 @@ static int mtk_cpu_power_throttling_probe(struct platform_device *pdev)
 	s32 *limit_t;
 
 	ret = parse_cpu_limit_table(&pdev->dev);
-
 	if (ret != 0)
 		return ret;
 	for_each_possible_cpu(cpu) {
@@ -188,8 +198,11 @@ static int mtk_cpu_power_throttling_probe(struct platform_device *pdev)
 					return -ENOMEM;
 				max_lv = (cpu_pt_info[i].max_lv > 1) ? cpu_pt_info[i].max_lv : 1;
 				limit_t = kcalloc(max_lv, sizeof(u32), GFP_KERNEL);
-				if (!limit_t)
+				if (!limit_t) {
+					kfree(pt_policy);
 					return -ENOMEM;
+				}
+
 				for (j = 0; j < cpu_pt_info[i].max_lv; j++)
 					limit_t[j] = cpu_pt_info[i].freq_limit[j*CLUSTER_NUM+k];
 				pt_policy->pt_type = (enum cpu_pt_type)i;
@@ -203,6 +216,8 @@ static int mtk_cpu_power_throttling_probe(struct platform_device *pdev)
 				if (ret < 0) {
 					pr_notice("%s: Fail to add freq constraint (%d)\n",
 						__func__, ret);
+					kfree(pt_policy);
+					kfree(limit_t);
 					return ret;
 				}
 				list_add_tail(&pt_policy->cpu_pt_list, &pt_policy_list);
@@ -212,11 +227,11 @@ static int mtk_cpu_power_throttling_probe(struct platform_device *pdev)
 	}
 #if IS_ENABLED(CONFIG_MTK_LOW_BATTERY_POWER_THROTTLING)
 	if (cpu_pt_info[LBAT_POWER_THROTTLING].max_lv > 0)
-		register_low_battery_notify(&cpu_pt_low_battery_cb, LOW_BATTERY_PRIO_CPU_B);
+		register_low_battery_notify(&cpu_pt_low_battery_cb, LOW_BATTERY_PRIO_CPU_B, NULL);
 #endif
 #if IS_ENABLED(CONFIG_MTK_BATTERY_OC_POWER_THROTTLING)
 	if (cpu_pt_info[OC_POWER_THROTTLING].max_lv > 0)
-		register_battery_oc_notify(&cpu_pt_over_current_cb, BATTERY_OC_PRIO_CPU_B);
+		register_battery_oc_notify(&cpu_pt_over_current_cb, BATTERY_OC_PRIO_CPU_B, NULL);
 #endif
 #if IS_ENABLED(CONFIG_MTK_BATTERY_PERCENT_THROTTLING)
 	if (cpu_pt_info[SOC_POWER_THROTTLING].max_lv > 0)
